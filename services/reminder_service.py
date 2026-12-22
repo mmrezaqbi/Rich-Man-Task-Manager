@@ -1,3 +1,4 @@
+from utils.i18n import is_rtl, num, tr
 from datetime import datetime, timedelta
 from PySide6.QtCore import QObject, QTimer, Signal
 from sqlalchemy.orm import joinedload
@@ -34,8 +35,9 @@ class ReminderService(QObject):
                 if rem.quiet_start_hour <= now.hour or now.hour < rem.quiet_end_hour:
                     continue
 
-                msg = f"موعد انجام تسک «{task.title}» فرا رسیده است. (اولویت: {task.priority})"
-                self.reminder_triggered.emit("یادآور تسک", msg)
+                msg = (f"موعد انجام تسک «{task.title}» فرا رسیده است. (اولویت: {task.priority})" if is_rtl()
+                       else f"Task “{task.title}” is due. (Priority: {tr(task.priority)})")
+                self.reminder_triggered.emit(tr("یادآور تسک"), msg)
 
                 if rem.repeat_interval_minutes > 0 and rem.repeat_count < rem.max_repeats:
                     rem.repeat_count += 1

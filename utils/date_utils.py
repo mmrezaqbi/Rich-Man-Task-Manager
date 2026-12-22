@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Optional
+from utils.i18n import is_rtl
 
 try:
     import jdatetime
@@ -16,7 +17,7 @@ def to_persian_digits(text: str) -> str:
 def format_jalali(dt: Optional[datetime], with_time: bool = False) -> str:
     if not dt:
         return "—"
-    if jdatetime:
+    if jdatetime and is_rtl():
         jdt = jdatetime.datetime.fromgregorian(datetime=dt)
         fmt = "%Y/%m/%d - %H:%M" if with_time else "%Y/%m/%d"
         return to_persian_digits(jdt.strftime(fmt))
@@ -26,7 +27,7 @@ def format_jalali(dt: Optional[datetime], with_time: bool = False) -> str:
 
 def today_jalali_full() -> str:
     now = datetime.now()
-    if jdatetime:
+    if jdatetime and is_rtl():
         jdt = jdatetime.datetime.fromgregorian(datetime=now)
         weekdays = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"]
         months = [

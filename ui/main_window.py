@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QLocale
 from PySide6.QtWidgets import (
     QApplication,
     QCalendarWidget,
@@ -31,19 +31,26 @@ from services.report_service import ReportService
 from services.task_service import TaskService
 from ui.dashboard import DashboardView
 from ui.styles.theme import get_stylesheet
+from ui.effects import AuroraBackground, GlowTitle, add_depth, set_dark
+from utils.i18n import is_rtl, num, set_language, tr
 from ui.task_dialog import TaskDialog
-from utils.date_utils import format_jalali, to_persian_digits
+from utils.date_utils import format_jalali
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(APP_TITLE)
+        self.setWindowTitle(tr(APP_TITLE))
         self.resize(1280, 780)
-        self.setLayoutDirection(Qt.RightToLeft)
+        self._apply_direction()
 
         self.current_theme = TaskService.get_theme()
         self.apply_theme(self.current_theme)
+
+        # تایمر پومودورو
+        self.pomo_seconds = 25 * 60
+        self.pomo_timer = QTimer(self)
+        self.pomo_timer.timeout.connect(self._tick_pomo)
 
         self._setup_tray()
         self._setup_ui()
@@ -51,58 +58,74 @@ class MainWindow(QMainWindow):
         self.reminder_service = ReminderService(self)
         self.reminder_service.reminder_triggered.connect(self._show_notification)
 
-        # تایمر پومودورو
-        self.pomo_seconds = 25 * 60
-        self.pomo_timer = QTimer(self)
-        self.pomo_timer.timeout.connect(self._tick_pomo)
-
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(self)
         icon = self.style().standardIcon(QStyle.SP_ComputerIcon)
         self.tray.setIcon(icon)
         menu = QMenu()
-        menu.addAction("نمایش برنامه", self.showNormal)
-        menu.addAction("خروج کامل", QApplication.instance().quit)
+        menu.addAction(tr("نمایش برنامه"), self.showNormal)
+        menu.addAction(tr("خروج کامل"), QApplication.instance().quit)
         self.tray.setContextMenu(menu)
         self.tray.show()
 
     def _show_notification(self, title: str, message: str) -> None:
         self.tray.showMessage(title, message, QSystemTrayIcon.Information, 8000)
 
+    def _apply_direction(self) -> None:
+        direction = Qt.RightToLeft if is_rtl() else Qt.LeftToRight
+        QApplication.instance().setLayoutDirection(direction)
+        self.setLayoutDirection(direction)
+        self.setLocale(QLocale(QLocale.Persian if is_rtl() else QLocale.English))
+
+    def apply_language(self, lang: str) -> None:
+        set_language(lang)
+        TaskService.set_setting("language", lang)
+        self._apply_direction()
+        self.setWindowTitle(tr(APP_TITLE))
+        self.tray.hide()
+        self.tray.deleteLater()
+        self._setup_tray()
+        self._setup_ui()  # setCentralWidget disposes the old widgets
+        self._switch_page(7)
+        if self.pomo_seconds != 25 * 60:
+            self.pomo_lbl.setText(num("{:02d}:{:02d}".format(*divmod(self.pomo_seconds, 60))))
+
     def apply_theme(self, theme: str) -> None:
         self.current_theme = theme
         TaskService.set_theme(theme)
         QApplication.instance().setStyleSheet(get_stylesheet(theme))
+        set_dark(theme != "light")
+        self.update()
 
     def _setup_ui(self) -> None:
-        central = QWidget()
+        central = AuroraBackground()
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setContentsMargins(14, 14, 14, 14)
         main_layout.setSpacing(0)
 
         # Sidebar
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(230)
+        sidebar.setFixedWidth(240)
+        add_depth(sidebar)
         sb_layout = QVBoxLayout(sidebar)
         sb_layout.setContentsMargins(14, 24, 14, 20)
         sb_layout.setSpacing(8)
 
-        logo = QLabel("تسک‌منیجر پرو")
-        logo.setStyleSheet("font-size: 20px; font-weight: 800; color: #818CF8; padding: 8px;")
+        logo = GlowTitle(tr("تسک‌منیجر پرو"), 19)
         sb_layout.addWidget(logo)
 
         self.nav_buttons = []
         pages = [
-            ("داشبورد", 0),
-            ("مدیریت تسک‌ها", 1),
-            ("تقویم و زمان‌بندی", 2),
-            ("پروژه‌ها و اهداف", 3),
-            ("تایمر پومودورو", 4),
-            ("گزارش‌گیری", 5),
-            ("سطل زباله", 6),
-            ("تنظیمات", 7),
+            (tr("داشبورد"), 0),
+            (tr("مدیریت تسک‌ها"), 1),
+            (tr("تقویم و زمان‌بندی"), 2),
+            (tr("پروژه‌ها و اهداف"), 3),
+            (tr("تایمر پومودورو"), 4),
+            (tr("گزارش‌گیری"), 5),
+            (tr("سطل زباله"), 6),
+            (tr("تنظیمات"), 7),
         ]
         for label, idx in pages:
             btn = QPushButton(label)
@@ -112,7 +135,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons.append(btn)
 
         sb_layout.addStretch()
-        new_task_btn = QPushButton("+ تسک جدید")
+        new_task_btn = QPushButton(tr("+ تسک جدید"))
         new_task_btn.setObjectName("PrimaryBtn")
         new_task_btn.clicked.connect(self._open_new_task)
         sb_layout.addWidget(new_task_btn)
@@ -159,14 +182,15 @@ class MainWindow(QMainWindow):
 
         top = QHBoxLayout()
         self.search_in = QLineEdit()
-        self.search_in.setPlaceholderText("جستجو در عنوان، توضیحات یا تگ‌ها...")
+        self.search_in.setPlaceholderText(tr("جستجو در عنوان، توضیحات یا تگ‌ها..."))
         self.search_in.textChanged.connect(self._load_tasks_table)
 
         self.filter_combo = QComboBox()
-        self.filter_combo.addItems(["همه", "امروز", "انجام نشده", "انجام شده", "عقب افتاده", "اولویت بالا"])
-        self.filter_combo.currentTextChanged.connect(self._load_tasks_table)
+        for v in ["همه", "امروز", "انجام نشده", "انجام شده", "عقب افتاده", "اولویت بالا"]:
+            self.filter_combo.addItem(tr(v), v)
+        self.filter_combo.currentIndexChanged.connect(self._load_tasks_table)
 
-        add_btn = QPushButton("+ افزودن تسک")
+        add_btn = QPushButton(tr("+ افزودن تسک"))
         add_btn.setObjectName("PrimaryBtn")
         add_btn.clicked.connect(self._open_new_task)
 
@@ -176,7 +200,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(top)
 
         self.tasks_table = QTableWidget(0, 7)
-        self.tasks_table.setHorizontalHeaderLabels(["انجام", "عنوان", "دسته", "اولویت", "وضعیت", "سررسید", "عملیات"])
+        self.tasks_table.setHorizontalHeaderLabels([tr("انجام"), tr("عنوان"), tr("دسته"), tr("اولویت"), tr("وضعیت"), tr("سررسید"), tr("عملیات")])
         self.tasks_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.tasks_table.setAlternatingRowColors(True)
         layout.addWidget(self.tasks_table)
@@ -185,7 +209,7 @@ class MainWindow(QMainWindow):
     def _load_tasks_table(self) -> None:
         tasks = TaskService.list_tasks(
             search=self.search_in.text(),
-            quick_filter=self.filter_combo.currentText(),
+            quick_filter=self.filter_combo.currentData(),
         )
         self.tasks_table.setRowCount(len(tasks))
         for row, t in enumerate(tasks):
@@ -195,12 +219,12 @@ class MainWindow(QMainWindow):
             self.tasks_table.setCellWidget(row, 0, chk)
 
             self.tasks_table.setItem(row, 1, QTableWidgetItem(t.title))
-            self.tasks_table.setItem(row, 2, QTableWidgetItem(t.category.name if t.category else "—"))
-            self.tasks_table.setItem(row, 3, QTableWidgetItem(t.priority))
-            self.tasks_table.setItem(row, 4, QTableWidgetItem(t.status))
+            self.tasks_table.setItem(row, 2, QTableWidgetItem(tr(t.category.name) if t.category else "—"))
+            self.tasks_table.setItem(row, 3, QTableWidgetItem(tr(t.priority)))
+            self.tasks_table.setItem(row, 4, QTableWidgetItem(tr(t.status)))
             self.tasks_table.setItem(row, 5, QTableWidgetItem(format_jalali(t.due_date, with_time=True)))
 
-            del_btn = QPushButton("حذف")
+            del_btn = QPushButton(tr("حذف"))
             del_btn.setObjectName("SecondaryBtn")
             del_btn.clicked.connect(lambda _c=False, tid=t.id: self._delete_task(tid))
             self.tasks_table.setCellWidget(row, 6, del_btn)
@@ -226,8 +250,7 @@ class MainWindow(QMainWindow):
     def _build_calendar_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("تقویم و برنامه‌ریزی")
-        title.setStyleSheet("font-size: 20px; font-weight: 800;")
+        title = GlowTitle(tr("تقویم و برنامه‌ریزی"), 20)
         cal = QCalendarWidget()
         layout.addWidget(title)
         layout.addWidget(cal)
@@ -239,10 +262,10 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(page)
 
         proj_box = QVBoxLayout()
-        proj_box.addWidget(QLabel("پروژه‌ها"))
+        proj_box.addWidget(QLabel(tr("پروژه‌ها")))
         self.proj_in = QLineEdit()
-        self.proj_in.setPlaceholderText("نام پروژه جدید...")
-        proj_btn = QPushButton("افزودن پروژه")
+        self.proj_in.setPlaceholderText(tr("نام پروژه جدید..."))
+        proj_btn = QPushButton(tr("افزودن پروژه"))
         proj_btn.setObjectName("PrimaryBtn")
         proj_btn.clicked.connect(self._add_project)
         self.proj_list = QListWidget()
@@ -251,10 +274,10 @@ class MainWindow(QMainWindow):
         proj_box.addWidget(self.proj_list)
 
         goal_box = QVBoxLayout()
-        goal_box.addWidget(QLabel("اهداف شخصی"))
+        goal_box.addWidget(QLabel(tr("اهداف شخصی")))
         self.goal_in = QLineEdit()
-        self.goal_in.setPlaceholderText("عنوان هدف جدید...")
-        goal_btn = QPushButton("افزودن هدف")
+        self.goal_in.setPlaceholderText(tr("عنوان هدف جدید..."))
+        goal_btn = QPushButton(tr("افزودن هدف"))
         goal_btn.setObjectName("PrimaryBtn")
         goal_btn.clicked.connect(self._add_goal)
         self.goal_list = QListWidget()
@@ -281,26 +304,25 @@ class MainWindow(QMainWindow):
     def _load_projects_and_goals(self) -> None:
         self.proj_list.clear()
         for p in TaskService.get_projects():
-            self.proj_list.addItem(f"• {p.name} ({p.status})")
+            self.proj_list.addItem(f"• {p.name} ({tr(p.status)})")
         self.goal_list.clear()
         for g in TaskService.get_goals():
-            self.goal_list.addItem(f"• {g.title} ({g.timeframe})")
+            self.goal_list.addItem(f"• {g.title} ({tr(g.timeframe)})")
 
     # --- تایمر پومودورو ---
     def _build_pomodoro_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setAlignment(Qt.AlignCenter)
-        self.pomo_lbl = QLabel("۲۵:۰۰")
-        self.pomo_lbl.setStyleSheet("font-size: 64px; font-weight: 800; color: #818CF8;")
+        self.pomo_lbl = GlowTitle(num("25:00"), 72)
         btns = QHBoxLayout()
-        start_btn = QPushButton("شروع تمرکز")
+        start_btn = QPushButton(tr("شروع تمرکز"))
         start_btn.setObjectName("PrimaryBtn")
         start_btn.clicked.connect(lambda: self.pomo_timer.start(1000))
-        stop_btn = QPushButton("توقف")
+        stop_btn = QPushButton(tr("توقف"))
         stop_btn.setObjectName("SecondaryBtn")
         stop_btn.clicked.connect(self.pomo_timer.stop)
-        reset_btn = QPushButton("ریست ۲۵ دقیقه")
+        reset_btn = QPushButton(tr("ریست ۲۵ دقیقه"))
         reset_btn.setObjectName("SecondaryBtn")
         reset_btn.clicked.connect(self._reset_pomo)
         btns.addWidget(start_btn)
@@ -314,34 +336,33 @@ class MainWindow(QMainWindow):
         if self.pomo_seconds > 0:
             self.pomo_seconds -= 1
             m, s = divmod(self.pomo_seconds, 60)
-            self.pomo_lbl.setText(to_persian_digits(f"{m:02d}:{s:02d}"))
+            self.pomo_lbl.setText(num(f"{m:02d}:{s:02d}"))
         else:
             self.pomo_timer.stop()
-            self._show_notification("پومودورو", "زمان تمرکز به پایان رسید! ۵ دقیقه استراحت کنید.")
+            self._show_notification(tr("پومودورو"), tr("زمان تمرکز به پایان رسید! ۵ دقیقه استراحت کنید."))
 
     def _reset_pomo(self) -> None:
         self.pomo_timer.stop()
         self.pomo_seconds = 25 * 60
-        self.pomo_lbl.setText("۲۵:۰۰")
+        self.pomo_lbl.setText(num("25:00"))
 
     # --- گزارش‌گیری ---
     def _build_reports_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("گزارش‌گیری و خروجی اطلاعات")
-        title.setStyleSheet("font-size: 20px; font-weight: 800;")
+        title = GlowTitle(tr("گزارش‌گیری و خروجی اطلاعات"), 20)
         layout.addWidget(title)
 
         row = QHBoxLayout()
-        pdf_btn = QPushButton("خروجی PDF فارسی")
+        pdf_btn = QPushButton(tr("خروجی PDF فارسی"))
         pdf_btn.setObjectName("PrimaryBtn")
         pdf_btn.clicked.connect(lambda: self._export("pdf"))
 
-        xlsx_btn = QPushButton("خروجی Excel (XLSX)")
+        xlsx_btn = QPushButton(tr("خروجی Excel (XLSX)"))
         xlsx_btn.setObjectName("PrimaryBtn")
         xlsx_btn.clicked.connect(lambda: self._export("xlsx"))
 
-        csv_btn = QPushButton("خروجی CSV")
+        csv_btn = QPushButton(tr("خروجی CSV"))
         csv_btn.setObjectName("SecondaryBtn")
         csv_btn.clicked.connect(lambda: self._export("csv"))
 
@@ -354,7 +375,7 @@ class MainWindow(QMainWindow):
         return page
 
     def _export(self, fmt: str) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "ذخیره گزارش", f"tasks_report.{fmt}", f"*.{fmt}")
+        path, _ = QFileDialog.getSaveFileName(self, tr("ذخیره گزارش"), f"tasks_report.{fmt}", f"*.{fmt}")
         if not path:
             return
         tasks = TaskService.list_tasks()
@@ -364,15 +385,15 @@ class MainWindow(QMainWindow):
             ReportService.export_excel(tasks, path)
         else:
             ReportService.export_csv(tasks, path)
-        QMessageBox.information(self, "موفق", "گزارش با موفقیت ذخیره شد.")
+        QMessageBox.information(self, tr("موفق"), tr("گزارش با موفقیت ذخیره شد."))
 
     # --- سطل زباله ---
     def _build_trash_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("سطل زباله (امکان بازیابی تسک‌های حذف شده)"))
+        layout.addWidget(QLabel(tr("سطل زباله (امکان بازیابی تسک‌های حذف شده)")))
         self.trash_table = QTableWidget(0, 3)
-        self.trash_table.setHorizontalHeaderLabels(["عنوان", "اولویت", "عملیات"])
+        self.trash_table.setHorizontalHeaderLabels([tr("عنوان"), tr("اولویت"), tr("عملیات")])
         self.trash_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         layout.addWidget(self.trash_table)
         return page
@@ -382,8 +403,8 @@ class MainWindow(QMainWindow):
         self.trash_table.setRowCount(len(tasks))
         for row, t in enumerate(tasks):
             self.trash_table.setItem(row, 0, QTableWidgetItem(t.title))
-            self.trash_table.setItem(row, 1, QTableWidgetItem(t.priority))
-            btn = QPushButton("بازیابی")
+            self.trash_table.setItem(row, 1, QTableWidgetItem(tr(t.priority)))
+            btn = QPushButton(tr("بازیابی"))
             btn.setObjectName("PrimaryBtn")
             btn.clicked.connect(lambda _c=False, tid=t.id: self._restore_task(tid))
             self.trash_table.setCellWidget(row, 2, btn)
@@ -396,15 +417,14 @@ class MainWindow(QMainWindow):
     def _build_settings_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("تنظیمات و پشتیبان‌گیری")
-        title.setStyleSheet("font-size: 20px; font-weight: 800;")
+        title = GlowTitle(tr("تنظیمات و پشتیبان‌گیری"), 20)
         layout.addWidget(title)
 
         theme_row = QHBoxLayout()
-        dark_btn = QPushButton("تم تاریک (Dark Premium)")
+        dark_btn = QPushButton(tr("تم تاریک (Dark Premium)"))
         dark_btn.setObjectName("PrimaryBtn")
         dark_btn.clicked.connect(lambda: self.apply_theme("dark"))
-        light_btn = QPushButton("تم روشن (Light Premium)")
+        light_btn = QPushButton(tr("تم روشن (Light Premium)"))
         light_btn.setObjectName("SecondaryBtn")
         light_btn.clicked.connect(lambda: self.apply_theme("light"))
         theme_row.addWidget(dark_btn)
@@ -412,11 +432,20 @@ class MainWindow(QMainWindow):
         theme_row.addStretch()
         layout.addLayout(theme_row)
 
+        lang_row = QHBoxLayout()
+        for text, code in (("فارسی", "fa"), ("English", "en")):
+            b = QPushButton(text)
+            b.setObjectName("PrimaryBtn" if (code == "fa") == is_rtl() else "SecondaryBtn")
+            b.clicked.connect(lambda _c=False, c=code: QTimer.singleShot(0, lambda: self.apply_language(c)))
+            lang_row.addWidget(b)
+        lang_row.addStretch()
+        layout.addLayout(lang_row)
+
         backup_row = QHBoxLayout()
-        bk_btn = QPushButton("گرفتن بکاپ از دیتابیس")
+        bk_btn = QPushButton(tr("گرفتن بکاپ از دیتابیس"))
         bk_btn.setObjectName("PrimaryBtn")
         bk_btn.clicked.connect(self._do_backup)
-        rs_btn = QPushButton("بازیابی بکاپ")
+        rs_btn = QPushButton(tr("بازیابی بکاپ"))
         rs_btn.setObjectName("SecondaryBtn")
         rs_btn.clicked.connect(self._do_restore)
         backup_row.addWidget(bk_btn)
@@ -428,10 +457,10 @@ class MainWindow(QMainWindow):
 
     def _do_backup(self) -> None:
         dest = create_backup()
-        QMessageBox.information(self, "بکاپ موفق", f"فایل بکاپ در مسیر زیر ذخیره شد:\n{dest}")
+        QMessageBox.information(self, tr("بکاپ موفق"), tr("فایل بکاپ در مسیر زیر ذخیره شد:") + f"\n{dest}")
 
     def _do_restore(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "انتخاب فایل بکاپ", "", "Database (*.db)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("انتخاب فایل بکاپ"), "", "Database (*.db)")
         if path:
             restore_backup(path)
-            QMessageBox.information(self, "بازیابی موفق", "دیتابیس بازیابی شد. لطفاً برنامه را مجدداً باز کنید.")
+            QMessageBox.information(self, tr("بازیابی موفق"), tr("دیتابیس بازیابی شد. لطفاً برنامه را مجدداً باز کنید."))

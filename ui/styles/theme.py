@@ -1,156 +1,45 @@
-DARK_PREMIUM_QSS = """
-QMainWindow, QDialog {
-    background-color: #0B1020;
-    color: #E2E8F0;
-    font-family: "Vazirmatn", "Segoe UI", "Tahoma";
-    font-size: 13px;
-}
-#Sidebar {
-    background-color: #111827;
-    border-left: 1px solid #1F2937;
-}
-QPushButton#NavBtn {
-    background-color: transparent;
-    color: #94A3B8;
-    text-align: right;
-    padding: 12px 18px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 600;
-}
-QPushButton#NavBtn:hover {
-    background-color: #1E293B;
-    color: #F8FAFC;
-}
-QPushButton#NavBtn[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366F1, stop:1 #8B5CF6);
-    color: #FFFFFF;
-}
-QFrame#Card {
-    background-color: #141C2F;
-    border: 1px solid #243049;
-    border-radius: 18px;
-}
-QPushButton#PrimaryBtn {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366F1, stop:1 #4F46E5);
-    color: #FFFFFF;
-    border: none;
-    border-radius: 12px;
-    padding: 10px 18px;
-    font-weight: 700;
-}
-QPushButton#PrimaryBtn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #818CF8, stop:1 #6366F1);
-}
-QPushButton#SecondaryBtn {
-    background-color: #1E293B;
-    color: #E2E8F0;
-    border: 1px solid #334155;
-    border-radius: 10px;
-    padding: 8px 14px;
-}
-QPushButton#SecondaryBtn:hover {
-    background-color: #334155;
-}
-QLineEdit, QTextEdit, QComboBox, QSpinBox, QDateTimeEdit {
-    background-color: #0F172A;
-    color: #F8FAFC;
-    border: 1px solid #334155;
-    border-radius: 10px;
-    padding: 8px 12px;
-}
-QLineEdit:focus, QTextEdit:focus, QComboBox:focus {
-    border: 1px solid #6366F1;
-}
-QTableWidget {
-    background-color: #141C2F;
-    alternate-background-color: #182238;
-    border: 1px solid #243049;
-    border-radius: 14px;
-    gridline-color: #1E293B;
-    color: #E2E8F0;
-}
-QHeaderView::section {
-    background-color: #1E293B;
-    color: #CBD5E1;
-    padding: 10px;
-    border: none;
-    font-weight: 700;
-}
+from utils.i18n import is_rtl
+
+_QSS = """
+QMainWindow, QDialog { color: $text; font-family: "Vazirmatn", "Segoe UI", "Tahoma"; font-size: 13px; }
+QDialog, QMessageBox { background: $solid; }
+QLabel { color: $text; background: transparent; }
+QCheckBox { color: $text; }
+#Sidebar, QFrame#Card {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 $glass_hi, stop:0.45 $glass, stop:1 $glass_lo);
+    border: 1px solid $edge; border-top-color: $shine; border-radius: 22px; }
+QPushButton#NavBtn { background: transparent; color: $text; border: 1px solid transparent;
+    text-align: left; /* Qt mirrors this to the right in RTL */
+    padding: 12px 18px; border-radius: 16px; font-size: 14px; font-weight: 600; }
+QPushButton#NavBtn:hover { background: $glass; border-color: $edge; }
+QPushButton#NavBtn[active="true"], QPushButton#PrimaryBtn {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #A5B4FC, stop:0.12 #7C74F7, stop:1 #5B45D6);
+    color: white; border: 1px solid #8B83F5; border-bottom: 3px solid #372A91; border-radius: 16px; }
+QPushButton#PrimaryBtn { padding: 9px 18px; font-weight: 700; }
+QPushButton#PrimaryBtn:pressed { border-bottom-width: 1px; padding-top: 11px; }
+QPushButton#SecondaryBtn { background: $glass; color: $text; border: 1px solid $edge;
+    border-top-color: $shine; border-radius: 13px; padding: 7px 14px; }
+QPushButton#SecondaryBtn:hover { background: $glass_hi; }
+QLineEdit, QTextEdit, QComboBox, QSpinBox, QDateTimeEdit { background: $glass; color: $text;
+    border: 1px solid $edge; border-radius: 12px; padding: 8px 12px; }
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDateTimeEdit:focus { border: 1px solid #818CF8; }
+QTableWidget, QListWidget { background: $glass; alternate-background-color: $glass_lo;
+    border: 1px solid $edge; border-radius: 18px; gridline-color: $edge; color: $text; }
+QHeaderView, QTableCornerButton::section { background: transparent; }
+QHeaderView::section { background: $glass_hi; color: $text; padding: 10px; border: none; font-weight: 700; }
+QComboBox QAbstractItemView, QMenu, QCalendarWidget QWidget { background-color: $solid; color: $text;
+    selection-background-color: #6D5DFB; selection-color: white; }
 """
 
-LIGHT_PREMIUM_QSS = """
-QMainWindow, QDialog {
-    background-color: #F1F5F9;
-    color: #0F172A;
-    font-family: "Vazirmatn", "Segoe UI", "Tahoma";
-    font-size: 13px;
-}
-#Sidebar {
-    background-color: #FFFFFF;
-    border-left: 1px solid #E2E8F0;
-}
-QPushButton#NavBtn {
-    background-color: transparent;
-    color: #475569;
-    text-align: right;
-    padding: 12px 18px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 600;
-}
-QPushButton#NavBtn:hover {
-    background-color: #F1F5F9;
-    color: #0F172A;
-}
-QPushButton#NavBtn[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #7C3AED);
-    color: #FFFFFF;
-}
-QFrame#Card {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 18px;
-}
-QPushButton#PrimaryBtn {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #6366F1);
-    color: #FFFFFF;
-    border: none;
-    border-radius: 12px;
-    padding: 10px 18px;
-    font-weight: 700;
-}
-QPushButton#SecondaryBtn {
-    background-color: #FFFFFF;
-    color: #1E293B;
-    border: 1px solid #CBD5E1;
-    border-radius: 10px;
-    padding: 8px 14px;
-}
-QLineEdit, QTextEdit, QComboBox, QSpinBox, QDateTimeEdit {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
-    border-radius: 10px;
-    padding: 8px 12px;
-}
-QTableWidget {
-    background-color: #FFFFFF;
-    alternate-background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 14px;
-    gridline-color: #E2E8F0;
-    color: #0F172A;
-}
-QHeaderView::section {
-    background-color: #F8FAFC;
-    color: #334155;
-    padding: 10px;
-    border: none;
-    font-weight: 700;
-}
-"""
+_DARK = dict(text="#F1F5FF", solid="#151B36", glass="rgba(255,255,255,22)", glass_hi="rgba(255,255,255,48)",
+             glass_lo="rgba(255,255,255,10)", edge="rgba(255,255,255,38)", shine="rgba(255,255,255,120)")
+_LIGHT = dict(text="#111A35", solid="#F4F7FE", glass="rgba(255,255,255,135)", glass_hi="rgba(255,255,255,200)",
+              glass_lo="rgba(255,255,255,80)", edge="rgba(255,255,255,190)", shine="rgba(255,255,255,255)")
 
 
 def get_stylesheet(theme: str) -> str:
-    return LIGHT_PREMIUM_QSS if theme == "light" else DARK_PREMIUM_QSS
+    qss = _QSS
+    colors = _LIGHT if theme == "light" else _DARK
+    for key in sorted(colors, key=len, reverse=True):
+        qss = qss.replace("$" + key, colors[key])
+    return qss

@@ -223,3 +223,15 @@ class TaskService:
             else:
                 db.add(Setting(key="theme", value=theme_name))
             db.commit()
+
+    @staticmethod
+    def get_setting(key: str, default: str) -> str:
+        with get_session() as db:
+            s = db.get(Setting, key)
+            return s.value if s else default
+
+    @staticmethod
+    def set_setting(key: str, value: str) -> None:
+        with get_session() as db:
+            db.merge(Setting(key=key, value=value))
+            db.commit()

@@ -1,3 +1,4 @@
+from utils.i18n import is_rtl, num, tr
 import csv
 from pathlib import Path
 from typing import List
@@ -30,13 +31,13 @@ class ReportService:
     def export_csv(tasks: List[Task], file_path: str) -> None:
         with open(file_path, "w", newline="", encoding="utf-8-sig") as f:
             writer = csv.writer(f)
-            writer.writerow(["عنوان", "دسته‌بندی", "اولویت", "وضعیت", "پیشرفت (%)", "سررسید"])
+            writer.writerow([tr("عنوان"), tr("دسته‌بندی"), tr("اولویت"), tr("وضعیت"), tr("پیشرفت (%)"), tr("سررسید")])
             for t in tasks:
                 writer.writerow([
                     t.title,
-                    t.category.name if t.category else "—",
-                    t.priority,
-                    t.status,
+                    tr(t.category.name) if t.category else "—",
+                    tr(t.priority),
+                    tr(t.status),
                     t.progress,
                     format_jalali(t.due_date, with_time=True),
                 ])
@@ -45,15 +46,15 @@ class ReportService:
     def export_excel(tasks: List[Task], file_path: str) -> None:
         wb = Workbook()
         ws = wb.active
-        ws.title = "گزارش تسک‌ها"
-        ws.sheet_view.rightToLeft = True
-        ws.append(["عنوان", "دسته‌بندی", "اولویت", "وضعیت", "پیشرفت (%)", "سررسید"])
+        ws.title = tr("گزارش تسک‌ها")
+        ws.sheet_view.rightToLeft = is_rtl()
+        ws.append([tr("عنوان"), tr("دسته‌بندی"), tr("اولویت"), tr("وضعیت"), tr("پیشرفت (%)"), tr("سررسید")])
         for t in tasks:
             ws.append([
                 t.title,
-                t.category.name if t.category else "—",
-                t.priority,
-                t.status,
+                tr(t.category.name) if t.category else "—",
+                tr(t.priority),
+                tr(t.status),
                 t.progress,
                 format_jalali(t.due_date, with_time=True),
             ])
@@ -75,14 +76,20 @@ class ReportService:
                 font_name = "FaFont"
                 break
 
+        def draw(y_pos, text):
+            if is_rtl():
+                c.drawRightString(width - 40, y_pos, text)
+            else:
+                c.drawString(40, y_pos, text)
+
         c.setFont(font_name, 16)
-        c.drawRightString(width - 40, height - 50, _fa("گزارش جامع مدیریت تسک‌ها"))
+        draw(height - 50, _fa(tr("گزارش جامع مدیریت تسک‌ها")))
         c.setFont(font_name, 10)
-        c.drawRightString(width - 40, height - 72, _fa(f"تاریخ تولید گزارش: {today_jalali_full()}"))
+        draw(height - 72, _fa(("تاریخ تولید گزارش: " if is_rtl() else "Generated: ") + today_jalali_full()))
 
         total = len(tasks)
         done = sum(1 for t in tasks if t.status == "انجام شده")
-        c.drawRightString(width - 40, height - 92, _fa(f"کل تسک‌ها: {total}  |  انجام شده: {done}"))
+        draw(height - 92, _fa(f"{tr('کل تسک‌ها')}: {total}  |  {tr('انجام شده')}: {done}"))
 
         y = height - 130
         c.setFont(font_name, 10)
@@ -91,8 +98,8 @@ class ReportService:
                 c.showPage()
                 c.setFont(font_name, 10)
                 y = height - 50
-            line = f"{idx}. {t.title} | اولویت: {t.priority} | وضعیت: {t.status} | سررسید: {format_jalali(t.due_date)}"
-            c.drawRightString(width - 40, y, _fa(line))
+            line = f"{idx}. {t.title} | {tr('اولویت')}: {tr(t.priority)} | {tr('وضعیت')}: {tr(t.status)} | {tr('سررسید')}: {format_jalali(t.due_date)}"
+            draw(y, _fa(line))
             y -= 22
 
         c.save()
